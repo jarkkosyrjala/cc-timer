@@ -1,4 +1,5 @@
 import { listJobs } from "../state/jobStore.js";
+import { reconcileOrphans } from "../state/reconcile.js";
 import {
   formatDurationShort,
   formatLocalTimestamp,
@@ -27,9 +28,12 @@ function formatMessagePreview(tasks: string[]): string {
 }
 
 export async function runList(opts: ListOptions): Promise<string> {
+  const now = (opts.now ?? new Date()).getTime();
+  // Heal jobs stranded at "pending" by a worker that died before writing its
+  // final status, so they stop showing as pending forever.
+  await reconcileOrphans(now);
   const all = await listJobs();
   const filtered = opts.all ? all : all.filter((j) => j.status === "pending");
-  const now = (opts.now ?? new Date()).getTime();
 
   if (opts.json) {
     return JSON.stringify(
