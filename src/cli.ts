@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { Command, Option } from "commander";
 import { createRequire } from "node:module";
-import { runCancel } from "./commands/cancel.js";
+import { runCancel, runCancelAll } from "./commands/cancel.js";
 import { runList } from "./commands/list.js";
 import { runSchedule } from "./commands/schedule.js";
-import { formatCliError } from "./errors.js";
+import { CcTimerError, formatCliError } from "./errors.js";
 
 const require = createRequire(import.meta.url);
 const packageJson = require("../package.json") as { version: string };
@@ -43,7 +43,7 @@ function buildProgram(claudeArgs: string[]): Command {
   program
     .argument(
       "[items...]",
-      'Delay followed by tasks, or just tasks when using --at',
+      "Delay followed by tasks, or just tasks when using --at",
     )
     .option(
       "--task <text>",
@@ -120,12 +120,26 @@ function buildProgram(claudeArgs: string[]): Command {
     });
 
   program
-    .command("cancel <id>")
-    .description("Cancel a pending job.")
+    .command("cancel [id]")
+    .description("Cancel a pending job, or all pending jobs with --all.")
+    .option("--all", "Cancel every pending job", false)
     .option("--json", "Machine-readable JSON output", false)
-    .action(async (id: string, options) => {
+    .action(async (id: string | undefined, options) => {
       try {
-        const res = await runCancel({ id, json: Boolean(options.json) });
+        const all = Boolean(options.all);
+        if (all && id) {
+          throw new CcTimerError(
+            "[Error] Pass either an id or --all, not both.",
+          );
+        }
+        if (!all && !id) {
+          throw new CcTimerError(
+            "[Error] Provide a job id or use --all to cancel every pending job.",
+          );
+        }
+        const res = all
+          ? await runCancelAll({ json: Boolean(options.json) })
+          : await runCancel({ id: id!, json: Boolean(options.json) });
         process.stdout.write(res.output + "\n");
       } catch (err) {
         die(err);

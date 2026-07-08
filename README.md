@@ -196,6 +196,18 @@ cc-timer cancel ct_9f2aXY
 [Success] Canceled job ct_9f2aXY.
 ```
 
+Cancel every pending job at once with `--all`:
+
+```bash
+cc-timer cancel --all
+```
+
+```text
+[Success] Canceled 2 pending jobs.
+```
+
+Pass either an id or `--all`, not both. Already-dispatched, canceled, and failed jobs are left untouched by `--all`.
+
 Cancellation marks the job state before terminating the worker, so a wake-up that races with the cancel still sees the canceled state and skips dispatch. Already-dispatched jobs only report that they have already started—`cc-timer` does not manage Claude agents after launch.
 
 ## Options reference
@@ -225,6 +237,7 @@ Other commands:
 
 - `cc-timer list [--verbose] [--all] [--json]`
 - `cc-timer cancel <id> [--json]`
+- `cc-timer cancel --all [--json]`
 
 ## State and logs
 
