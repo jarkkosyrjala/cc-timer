@@ -80,8 +80,6 @@ describe("runList", () => {
       now: new Date("2026-05-18T12:00:00.000Z"),
     });
 
-    expect(output).toContain(
-      "Trace the deeply nested failure path… (+1 more)",
-    );
+    expect(output).toContain("Trace the deeply nested failure path… (+1 more)");
   });
 });

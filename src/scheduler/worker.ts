@@ -28,13 +28,17 @@ function sleepChunked(
 async function main(): Promise<void> {
   const [, , jobId, token] = process.argv;
   if (!jobId || !token) {
-    process.stderr.write(`${formatWorkerError("worker: missing jobId or token")}\n`);
+    process.stderr.write(
+      `${formatWorkerError("worker: missing jobId or token")}\n`,
+    );
     process.exit(2);
   }
 
   const initial = await getJob(jobId);
   if (!initial) {
-    process.stderr.write(`${formatWorkerError(`worker: job ${jobId} not found`)}\n`);
+    process.stderr.write(
+      `${formatWorkerError(`worker: job ${jobId} not found`)}\n`,
+    );
     process.exit(2);
   }
   if (initial.schedulerToken !== token) {

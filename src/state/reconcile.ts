@@ -34,7 +34,8 @@ function isOrphaned(job: JobRecord, now: number): boolean {
   if (job.status !== "pending") return false;
   const due = new Date(job.dueAt).getTime();
   if (Number.isNaN(due) || due > now - ORPHAN_GRACE_MS) return false;
-  if (job.schedulerPid != null && isProcessAlive(job.schedulerPid)) return false;
+  if (job.schedulerPid != null && isProcessAlive(job.schedulerPid))
+    return false;
   return true;
 }
 

@@ -105,7 +105,11 @@ export function parseAt(raw: string, now: Date = new Date()): ParsedAt {
 
   const hourOnly = HOUR_ONLY_RE.exec(input);
   if (hourOnly) {
-    const hour = normalizeHour(raw, Number(hourOnly[1]), hourOnly[2]?.toLowerCase());
+    const hour = normalizeHour(
+      raw,
+      Number(hourOnly[1]),
+      hourOnly[2]?.toLowerCase(),
+    );
     return buildNextOccurrence(raw, now, hour, 0);
   }
 

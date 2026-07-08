@@ -76,7 +76,10 @@ describe("reconcileOrphans", () => {
   it("leaves a past-due pending job alone while its worker PID is still alive", async () => {
     const job = fixture({ id: "ct_alive", schedulerPid: process.pid });
     await createJob(job);
-    await writeLog(job, "--- dispatch 2026-07-08T00:00:00.000Z job=ct_alive ---");
+    await writeLog(
+      job,
+      "--- dispatch 2026-07-08T00:00:00.000Z job=ct_alive ---",
+    );
 
     await reconcileOrphans();
     expect((await getJob("ct_alive"))?.status).toBe("pending");
@@ -107,7 +110,11 @@ describe("reconcileOrphans", () => {
   });
 
   it("does not touch already-terminal jobs", async () => {
-    const done = fixture({ id: "ct_done", status: "dispatched", schedulerPid: DEAD_PID });
+    const done = fixture({
+      id: "ct_done",
+      status: "dispatched",
+      schedulerPid: DEAD_PID,
+    });
     await createJob(done);
     await reconcileOrphans();
     expect((await getJob("ct_done"))?.status).toBe("dispatched");
@@ -116,7 +123,10 @@ describe("reconcileOrphans", () => {
   it("is idempotent", async () => {
     const job = fixture({ id: "ct_idem", schedulerPid: DEAD_PID });
     await createJob(job);
-    await writeLog(job, "--- dispatch 2026-07-08T02:41:18.432Z job=ct_idem ---");
+    await writeLog(
+      job,
+      "--- dispatch 2026-07-08T02:41:18.432Z job=ct_idem ---",
+    );
 
     const first = await reconcileOrphans();
     const second = await reconcileOrphans();
@@ -128,7 +138,10 @@ describe("reconcileOrphans", () => {
   it("runList heals orphans so they drop out of the default pending view", async () => {
     const orphan = fixture({ id: "ct_lorphan", schedulerPid: DEAD_PID });
     await createJob(orphan);
-    await writeLog(orphan, "--- dispatch 2026-07-08T02:41:18.432Z job=ct_lorphan ---");
+    await writeLog(
+      orphan,
+      "--- dispatch 2026-07-08T02:41:18.432Z job=ct_lorphan ---",
+    );
 
     const out = await runList({ verbose: false, json: false, all: false });
     expect(out).toBe("No pending jobs.");
