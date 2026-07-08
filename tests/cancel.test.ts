@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runCancel } from "../src/commands/cancel.js";
+import { runCancel, runCancelAll } from "../src/commands/cancel.js";
 import { createJob, getJob, updateJob } from "../src/state/jobStore.js";
 import { JobRecord } from "../src/state/schema.js";
 
@@ -61,5 +61,44 @@ describe("runCancel", () => {
     await expect(runCancel({ id: "nope", json: false })).rejects.toThrow(
       /Unknown job id/,
     );
+  });
+});
+
+describe("runCancelAll", () => {
+  it("cancels every pending job", async () => {
+    await createJob(fixture({ id: "ct_1" }));
+    await createJob(fixture({ id: "ct_2" }));
+    const res = await runCancelAll({ json: false });
+    expect(res.canceledIds.sort()).toEqual(["ct_1", "ct_2"]);
+    expect(res.output).toMatch(/Canceled 2 pending jobs/);
+    expect((await getJob("ct_1"))?.status).toBe("canceled");
+    expect((await getJob("ct_2"))?.status).toBe("canceled");
+  });
+
+  it("leaves non-pending jobs untouched", async () => {
+    await createJob(fixture({ id: "ct_pending" }));
+    await createJob(fixture({ id: "ct_dispatched", status: "dispatched" }));
+    const res = await runCancelAll({ json: false });
+    expect(res.canceledIds).toEqual(["ct_pending"]);
+    expect((await getJob("ct_dispatched"))?.status).toBe("dispatched");
+  });
+
+  it("uses singular wording for one job", async () => {
+    await createJob(fixture({ id: "ct_1" }));
+    const res = await runCancelAll({ json: false });
+    expect(res.output).toMatch(/Canceled 1 pending job\./);
+  });
+
+  it("reports info when nothing is pending", async () => {
+    const res = await runCancelAll({ json: false });
+    expect(res.canceledIds).toEqual([]);
+    expect(res.output).toMatch(/No pending jobs to cancel/);
+  });
+
+  it("emits JSON summary", async () => {
+    await createJob(fixture({ id: "ct_1" }));
+    const res = await runCancelAll({ json: true });
+    const parsed = JSON.parse(res.output);
+    expect(parsed).toMatchObject({ canceled: 1, ids: ["ct_1"] });
   });
 });
