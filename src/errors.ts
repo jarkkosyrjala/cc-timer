@@ -1,3 +1,4 @@
+import { Label } from "./labels.js";
 export class CcTimerError extends Error {
   constructor(message: string) {
     super(message);
@@ -49,7 +50,9 @@ function withPrelude(message: string): string {
 }
 
 function ensureErrorLabel(message: string): string {
-  return message.startsWith("[Error]") ? message : `[Error] ${message}`;
+  return message.startsWith(Label.Error)
+    ? message
+    : `${Label.Error} ${message}`;
 }
 
 export function formatCliError(err: unknown): string {

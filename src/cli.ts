@@ -5,6 +5,7 @@ import { runCancel, runCancelAll } from "./commands/cancel.js";
 import { runList } from "./commands/list.js";
 import { runSchedule } from "./commands/schedule.js";
 import { CcTimerError, formatCliError } from "./errors.js";
+import { Label } from "./labels.js";
 
 const require = createRequire(import.meta.url);
 const packageJson = require("../package.json") as { version: string };
@@ -131,7 +132,7 @@ function buildProgram(claudeArgs: string[]): Command {
           const suggestion = suggestSubcommand(scheduleItems[0]);
           if (suggestion) {
             throw new CcTimerError(
-              `[Error] Unknown command "${scheduleItems[0]}". Did you mean "${suggestion}"?`,
+              `${Label.Error} Unknown command "${scheduleItems[0]}". Did you mean "${suggestion}"?`,
             );
           }
         }
@@ -185,12 +186,12 @@ function buildProgram(claudeArgs: string[]): Command {
         const all = Boolean(options.all);
         if (all && id) {
           throw new CcTimerError(
-            "[Error] Pass either an id or --all, not both.",
+            `${Label.Error} Pass either an id or --all, not both.`,
           );
         }
         if (!all && !id) {
           throw new CcTimerError(
-            "[Error] Provide a job id or use --all to cancel every pending job.",
+            `${Label.Error} Provide a job id or use --all to cancel every pending job.`,
           );
         }
         const res = all

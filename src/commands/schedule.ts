@@ -16,6 +16,7 @@ import {
 import { parseAt } from "../time/parseAt.js";
 import { parseDelay } from "../time/parseDelay.js";
 import { collectTasks } from "./loadTasks.js";
+import { Label } from "../labels.js";
 
 export interface ScheduleOptions {
   delay?: string;
@@ -47,12 +48,12 @@ async function buildPlan(opts: ScheduleOptions): Promise<Plan> {
   }
   if (opts.delay && opts.at) {
     throw new CcTimerError(
-      "[Error] Use either a positional delay or --at, not both.",
+      `${Label.Error} Use either a positional delay or --at, not both.`,
     );
   }
   if (!opts.delay && !opts.at) {
     throw new CcTimerError(
-      '[Error] Missing delay. Provide a delay like "45m" or use --at "17:30".',
+      `${Label.Error} Missing delay. Provide a delay like "45m" or use --at "17:30".`,
     );
   }
 
@@ -82,7 +83,7 @@ async function buildPlan(opts: ScheduleOptions): Promise<Plan> {
   });
   if (tasks.length === 0) {
     throw new CcTimerError(
-      "[Error] No tasks provided. Add a quoted task, --task, or --file.",
+      `${Label.Error} No tasks provided. Add a quoted task, --task, or --file.`,
     );
   }
 
@@ -118,7 +119,7 @@ function buildSuccessOutput(plan: Plan): string {
   const dueLocal = formatLocalTimestamp(plan.dueAt);
   const lines: string[] = [];
   lines.push(
-    `[Success] Scheduled ${count} ${noun} ${formatRunIn(plan.delaySeconds)}.`,
+    `${Label.Success} Scheduled ${count} ${noun} ${formatRunIn(plan.delaySeconds)}.`,
   );
   lines.push(`Dispatch time: ${dueLocal} local time`);
   lines.push("Tasks:");
@@ -135,7 +136,7 @@ function buildDryRunOutput(plan: Plan, opts: ScheduleOptions): string {
   const dueLocal = formatLocalTimestamp(plan.dueAt);
   const lines: string[] = [];
   lines.push(
-    `[Dry-run] Would schedule ${count} ${noun} ${formatRunIn(plan.delaySeconds)}.`,
+    `${Label.DryRun} Would schedule ${count} ${noun} ${formatRunIn(plan.delaySeconds)}.`,
   );
   lines.push(`Dispatch time: ${dueLocal} local time`);
   lines.push("Commands:");
@@ -206,7 +207,7 @@ export async function runSchedule(
     // gives the user immediate feedback.
   } catch (err) {
     throw new CcTimerError(
-      `[Error] Failed to start scheduler: ${err instanceof Error ? err.message : String(err)}`,
+      `${Label.Error} Failed to start scheduler: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
 

@@ -2,6 +2,7 @@ import { CcTimerError } from "../errors.js";
 import { isProcessAlive, terminateProcess } from "../scheduler/process.js";
 import { getJob, listPending, updateJob } from "../state/jobStore.js";
 import { JobRecord } from "../state/schema.js";
+import { Label } from "../labels.js";
 
 export interface CancelOptions {
   id: string;
@@ -46,7 +47,7 @@ async function cancelJob(job: JobRecord): Promise<void> {
 export async function runCancel(opts: CancelOptions): Promise<CancelResult> {
   const job = await getJob(opts.id);
   if (!job) {
-    throw new CcTimerError(`[Error] Unknown job id "${opts.id}".`);
+    throw new CcTimerError(`${Label.Error} Unknown job id "${opts.id}".`);
   }
 
   // Terminal states share one structurally parallel phrasing:
@@ -61,7 +62,7 @@ export async function runCancel(opts: CancelOptions): Promise<CancelResult> {
       job.status === "dispatched"
         ? " Any created Claude agents must be managed separately."
         : "";
-    const msg = `[Info] Job ${job.id} already ${job.status}; nothing to cancel.${suffix}`;
+    const msg = `${Label.Info} Job ${job.id} already ${job.status}; nothing to cancel.${suffix}`;
     return {
       output: opts.json
         ? JSON.stringify(
@@ -77,7 +78,7 @@ export async function runCancel(opts: CancelOptions): Promise<CancelResult> {
   // Mark canceled before attempting termination so a racing wake-up sees the new state.
   await cancelJob(job);
 
-  const msg = `[Success] Canceled job ${job.id}.`;
+  const msg = `${Label.Success} Canceled job ${job.id}.`;
   return {
     output: opts.json
       ? JSON.stringify(
@@ -100,7 +101,7 @@ export async function runCancelAll(
     return {
       output: opts.json
         ? JSON.stringify({ canceled: 0, ids: [], action: "noop" }, null, 2)
-        : "[Info] No pending jobs to cancel.",
+        : `${Label.Info} No pending jobs to cancel.`,
       canceledIds: [],
     };
   }

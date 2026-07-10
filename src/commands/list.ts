@@ -10,6 +10,7 @@ import {
   stringWidth,
   truncateWidth,
 } from "../util/textWidth.js";
+import { Label } from "../labels.js";
 
 export interface ListOptions {
   verbose: boolean;
@@ -67,7 +68,9 @@ export async function runList(opts: ListOptions): Promise<string> {
   }
 
   if (filtered.length === 0) {
-    return opts.all ? "[Info] No jobs." : "[Info] No pending jobs.";
+    return opts.all
+      ? `${Label.Info} No jobs.`
+      : `${Label.Info} No pending jobs.`;
   }
 
   if (opts.verbose) {
