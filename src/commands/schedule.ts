@@ -102,14 +102,23 @@ interface ScheduleResult {
   dryRun: boolean;
 }
 
+/**
+ * "to run in 2 hours (7,200 seconds)", or "to run now" when the delay rounds to
+ * zero so we never emit the redundant "in 0 seconds (0 seconds)".
+ */
+function formatRunIn(delaySeconds: number): string {
+  if (delaySeconds <= 0) return "to run now";
+  const dur = formatDurationLong(delaySeconds);
+  return `to run in ${dur} (${delaySeconds.toLocaleString("en-US")} seconds)`;
+}
+
 function buildSuccessOutput(plan: Plan): string {
   const count = plan.tasks.length;
   const noun = count === 1 ? "task" : "tasks";
-  const dur = formatDurationLong(plan.delaySeconds);
   const dueLocal = formatLocalTimestamp(plan.dueAt);
   const lines: string[] = [];
   lines.push(
-    `[Success] Scheduled ${count} ${noun} to run in ${dur} (${plan.delaySeconds} seconds).`,
+    `[Success] Scheduled ${count} ${noun} ${formatRunIn(plan.delaySeconds)}.`,
   );
   lines.push(`Dispatch time: ${dueLocal} local time`);
   lines.push("Tasks:");
@@ -123,22 +132,25 @@ function buildSuccessOutput(plan: Plan): string {
 function buildDryRunOutput(plan: Plan, opts: ScheduleOptions): string {
   const count = plan.tasks.length;
   const noun = count === 1 ? "task" : "tasks";
-  const dur = formatDurationLong(plan.delaySeconds);
   const dueLocal = formatLocalTimestamp(plan.dueAt);
   const lines: string[] = [];
   lines.push(
-    `[Dry run] Would schedule ${count} ${noun} to run in ${dur} (${plan.delaySeconds} seconds).`,
+    `[Dry-run] Would schedule ${count} ${noun} ${formatRunIn(plan.delaySeconds)}.`,
   );
   lines.push(`Dispatch time: ${dueLocal} local time`);
-  lines.push("Tasks:");
-  const extra = opts.claudeArgs ?? [];
-  for (const t of plan.tasks) {
-    const cmd = newAgentCommand(t, extra);
-    lines.push(`- ${previewCommand(opts.claudeBin, cmd)}`);
-  }
+  lines.push("Commands:");
+  for (const cmd of previewCommands(plan, opts)) lines.push(`- ${cmd}`);
   lines.push("");
   lines.push("No job was created.");
   return lines.join("\n");
+}
+
+/** Shell-quoted `claude` invocations the dry-run would dispatch, one per task. */
+function previewCommands(plan: Plan, opts: ScheduleOptions): string[] {
+  const extra = opts.claudeArgs ?? [];
+  return plan.tasks.map((t) =>
+    previewCommand(opts.claudeBin, newAgentCommand(t, extra)),
+  );
 }
 
 export async function runSchedule(
@@ -154,6 +166,7 @@ export async function runSchedule(
             dueAt: plan.dueAt.toISOString(),
             delaySeconds: plan.delaySeconds,
             tasks: plan.tasks,
+            commands: previewCommands(plan, opts),
           },
           null,
           2,

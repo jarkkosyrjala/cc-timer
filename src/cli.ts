@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Command, Option } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import { createRequire } from "node:module";
 import { runCancel, runCancelAll } from "./commands/cancel.js";
 import { runList } from "./commands/list.js";
@@ -9,9 +9,54 @@ import { CcTimerError, formatCliError } from "./errors.js";
 const require = createRequire(import.meta.url);
 const packageJson = require("../package.json") as { version: string };
 
+const SUBCOMMANDS = ["list", "cancel"] as const;
+
 function die(err: unknown): never {
   process.stderr.write(`${formatCliError(err)}\n`);
   process.exit(1);
+}
+
+/**
+ * Route commander's own parse errors (unknown option, invalid argument, …)
+ * through the same `[Error]` + prelude rendering as everything else, instead of
+ * commander's lowercase `error: …` + usage dump. Help/version output has already
+ * been printed at this point and carries exit code 0, so we exit cleanly.
+ */
+function handleParseError(err: unknown): never {
+  if (err instanceof CommanderError) {
+    if (err.exitCode === 0) process.exit(0);
+    const message = err.message.replace(/^error:\s*/i, "");
+    process.stderr.write(`${formatCliError(message)}\n`);
+    process.exit(err.exitCode || 1);
+  }
+  die(err);
+}
+
+/** Levenshtein distance, used to spot mistyped subcommands. */
+function editDistance(a: string, b: string): number {
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = prev[j];
+      prev[j] =
+        a[i - 1] === b[j - 1] ? diag : 1 + Math.min(prev[j], prev[j - 1], diag);
+      diag = tmp;
+    }
+  }
+  return prev[b.length];
+}
+
+/**
+ * The default action owns `[items...]`, so a mistyped subcommand like `lst` is
+ * parsed as a delay and fails with a confusing "Invalid delay". Detect a
+ * near-miss against the real subcommands and suggest it instead.
+ */
+function suggestSubcommand(token: string): string | undefined {
+  const word = token.toLowerCase();
+  if (word.includes(" ")) return undefined;
+  return SUBCOMMANDS.find((cmd) => editDistance(word, cmd) <= 2);
 }
 
 /**
@@ -31,54 +76,65 @@ function splitPassthrough(argv: string[]): {
 
 function buildProgram(claudeArgs: string[]): Command {
   const program = new Command();
+  // Set before adding subcommands so they inherit these settings and their
+  // parse errors flow through handleParseError too.
+  program.exitOverride();
+  program.configureOutput({ writeErr: () => {} });
   program
     .name("cc-timer")
     .description(
-      "Schedule Claude Code background agents after a delay or at a specific time.",
+      "Schedule Claude Code background agents after a delay or at a specific local time.",
     )
-    .version(packageJson.version)
-    .showHelpAfterError();
+    .version(packageJson.version);
 
   // Default action: schedule new agents.
   program
     .argument(
       "[items...]",
-      "Delay followed by tasks, or just tasks when using --at",
+      "Delay followed by tasks, or just tasks when using --at.",
     )
     .option(
       "--task <text>",
-      "Add one task (repeatable)",
+      "Add one task. Repeatable.",
       (val: string, prev: string[]) => {
         prev.push(val);
         return prev;
       },
       [] as string[],
     )
-    .option("--file <path>", "Read tasks from a text file")
+    .option("--file <path>", "Read tasks from a text file, one per line.")
     .option(
       "--at <time>",
-      'Schedule at an exact local time, e.g. "17:30" or "2026-05-19 09:00"',
+      'Schedule at an exact local time, e.g. "17:30" or "2026-05-19 09:00".',
     )
     .option(
       "--dry-run",
-      "Show the planned schedule without creating a job",
+      "Show the planned schedule without creating a job.",
       false,
     )
     .option(
       "--claude-bin <path-or-name>",
-      "Claude CLI executable name or path",
+      "Override the claude executable. Default: claude.",
       "claude",
     )
     .option(
       "--cwd <path>",
-      "Working directory for dispatched commands",
+      "Working directory for dispatched commands. Default: current dir.",
       process.cwd(),
     )
-    .option("--log-file <path>", "Explicit log output file")
-    .option("--json", "Machine-readable JSON output", false)
+    .option("--log-file <path>", "Explicit log output file.")
+    .option("--json", "Machine-readable JSON output.", false)
     .action(async (items: string[], options) => {
       try {
         const scheduleItems = items ?? [];
+        if (!options.at && scheduleItems.length > 0) {
+          const suggestion = suggestSubcommand(scheduleItems[0]);
+          if (suggestion) {
+            throw new CcTimerError(
+              `[Error] Unknown command "${scheduleItems[0]}". Did you mean "${suggestion}"?`,
+            );
+          }
+        }
         const delay = options.at ? undefined : scheduleItems[0];
         const positional = options.at ? scheduleItems : scheduleItems.slice(1);
         const res = await runSchedule({
@@ -103,9 +159,9 @@ function buildProgram(claudeArgs: string[]): Command {
   program
     .command("list")
     .description("List pending jobs.")
-    .option("--verbose", "Show task text, PID, and dispatch details", false)
-    .option("--json", "Machine-readable JSON output", false)
-    .option("--all", "Include dispatched/canceled history", false)
+    .option("--verbose", "Show task text, PID, and dispatch details.", false)
+    .option("--json", "Machine-readable JSON output.", false)
+    .option("--all", "Include dispatched/canceled history.", false)
     .action(async (options) => {
       try {
         const out = await runList({
@@ -122,8 +178,8 @@ function buildProgram(claudeArgs: string[]): Command {
   program
     .command("cancel [id]")
     .description("Cancel a pending job, or all pending jobs with --all.")
-    .option("--all", "Cancel every pending job", false)
-    .option("--json", "Machine-readable JSON output", false)
+    .option("--all", "Cancel every pending job.", false)
+    .option("--json", "Machine-readable JSON output.", false)
     .action(async (id: string | undefined, options) => {
       try {
         const all = Boolean(options.all);
@@ -153,4 +209,4 @@ function buildProgram(claudeArgs: string[]): Command {
 
 const { head, claudeArgs } = splitPassthrough(process.argv);
 const program = buildProgram(claudeArgs);
-program.parseAsync(head).catch(die);
+program.parseAsync(head).catch(handleParseError);

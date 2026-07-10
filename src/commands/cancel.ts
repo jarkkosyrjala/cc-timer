@@ -11,10 +11,7 @@ export interface CancelOptions {
 export interface CancelResult {
   output: string;
   status:
-    | "canceled"
-    | "already-dispatched"
-    | "already-canceled"
-    | "already-failed";
+    "canceled" | "already-dispatched" | "already-canceled" | "already-failed";
 }
 
 export interface CancelAllOptions {
@@ -49,8 +46,19 @@ export async function runCancel(opts: CancelOptions): Promise<CancelResult> {
     throw new CcTimerError(`[Error] Unknown job id "${opts.id}".`);
   }
 
-  if (job.status === "dispatched") {
-    const msg = `[Info] Job ${job.id} already dispatched. Any created Claude agents must be managed separately.`;
+  // Terminal states share one structurally parallel phrasing:
+  // "Job <id> already <state>; nothing to cancel."
+  const terminal: Record<string, CancelResult["status"]> = {
+    dispatched: "already-dispatched",
+    canceled: "already-canceled",
+    failed: "already-failed",
+  };
+  if (job.status in terminal) {
+    const suffix =
+      job.status === "dispatched"
+        ? " Any created Claude agents must be managed separately."
+        : "";
+    const msg = `[Info] Job ${job.id} already ${job.status}; nothing to cancel.${suffix}`;
     return {
       output: opts.json
         ? JSON.stringify(
@@ -59,31 +67,7 @@ export async function runCancel(opts: CancelOptions): Promise<CancelResult> {
             2,
           )
         : msg,
-      status: "already-dispatched",
-    };
-  }
-  if (job.status === "canceled") {
-    return {
-      output: opts.json
-        ? JSON.stringify(
-            { id: job.id, status: job.status, action: "noop" },
-            null,
-            2,
-          )
-        : `[Info] Job ${job.id} was already canceled.`,
-      status: "already-canceled",
-    };
-  }
-  if (job.status === "failed") {
-    return {
-      output: opts.json
-        ? JSON.stringify(
-            { id: job.id, status: job.status, action: "noop" },
-            null,
-            2,
-          )
-        : `[Info] Job ${job.id} already failed; nothing to cancel.`,
-      status: "already-failed",
+      status: terminal[job.status],
     };
   }
 

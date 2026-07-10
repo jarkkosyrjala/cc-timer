@@ -57,7 +57,6 @@ export function formatCliError(err: unknown): string {
 }
 
 export function formatWorkerError(message: string): string {
-  return withPrelude(
-    message.startsWith("worker:") ? message : `worker: ${message}`,
-  );
+  const tagged = message.startsWith("worker:") ? message : `worker: ${message}`;
+  return withPrelude(ensureErrorLabel(tagged));
 }
