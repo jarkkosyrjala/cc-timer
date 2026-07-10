@@ -4,6 +4,13 @@ import {
   formatDurationShort,
   formatLocalTimestamp,
 } from "../time/formatDuration.js";
+import {
+  padWidth,
+  sanitizeCell,
+  stringWidth,
+  truncateWidth,
+} from "../util/textWidth.js";
+import { Label } from "../labels.js";
 
 export interface ListOptions {
   verbose: boolean;
@@ -13,18 +20,25 @@ export interface ListOptions {
 }
 
 const MESSAGE_PREVIEW_MAX = 48;
-
-function truncate(text: string, max: number): string {
-  if (text.length <= max) return text;
-  return `${text.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
-}
+// Always keep at least this many columns for the first task so a huge task
+// count can't collapse the preview to a bare ellipsis.
+const MESSAGE_PREVIEW_MIN = 8;
 
 function formatMessagePreview(tasks: string[]): string {
   const [firstTask = "", ...rest] = tasks;
   if (!firstTask) return "";
 
   const suffix = rest.length > 0 ? ` (+${rest.length} more)` : "";
-  return `${truncate(firstTask, MESSAGE_PREVIEW_MAX - suffix.length)}${suffix}`;
+  const budget = Math.max(
+    MESSAGE_PREVIEW_MIN,
+    MESSAGE_PREVIEW_MAX - stringWidth(suffix),
+  );
+  return `${truncateWidth(sanitizeCell(firstTask), budget)}${suffix}`;
+}
+
+function dueIn(dueAt: string, now: number): string {
+  const dueInSec = Math.round((new Date(dueAt).getTime() - now) / 1000);
+  return dueInSec > 0 ? formatDurationShort(dueInSec) : "now";
 }
 
 export async function runList(opts: ListOptions): Promise<string> {
@@ -54,7 +68,9 @@ export async function runList(opts: ListOptions): Promise<string> {
   }
 
   if (filtered.length === 0) {
-    return opts.all ? "No jobs." : "No pending jobs.";
+    return opts.all
+      ? `${Label.Info} No jobs.`
+      : `${Label.Info} No pending jobs.`;
   }
 
   if (opts.verbose) {
@@ -63,13 +79,14 @@ export async function runList(opts: ListOptions): Promise<string> {
       const lines: string[] = [];
       lines.push(j.id);
       lines.push(`  Status: ${j.status}`);
+      lines.push(`  Due in: ${dueIn(j.dueAt, now)}`);
       if (j.schedulerPid != null) lines.push(`  PID: ${j.schedulerPid}`);
       lines.push(
         `  Dispatch time: ${formatLocalTimestamp(new Date(j.dueAt))} local time`,
       );
       lines.push("  Tasks:");
-      for (const t of j.tasks) lines.push(`  - ${t}`);
-      if (j.error) lines.push(`  Error: ${j.error}`);
+      for (const t of j.tasks) lines.push(`  - ${sanitizeCell(t)}`);
+      if (j.error) lines.push(`  Error: ${sanitizeCell(j.error)}`);
       blocks.push(lines.join("\n"));
     }
     return blocks.join("\n\n");
@@ -77,32 +94,27 @@ export async function runList(opts: ListOptions): Promise<string> {
 
   const header = [
     "ID",
-    "Due In",
-    "Dispatch Time",
+    "Due in",
+    "Dispatch time",
     "Message",
     "Tasks",
     "Status",
   ];
-  const rows = filtered.map((j) => {
-    const dueInSec = Math.round((new Date(j.dueAt).getTime() - now) / 1000);
-    return [
-      j.id,
-      dueInSec > 0 ? formatDurationShort(dueInSec) : "now",
-      formatLocalTimestamp(new Date(j.dueAt)),
-      formatMessagePreview(j.tasks),
-      String(j.tasks.length),
-      j.status,
-    ];
-  });
+  const rows = filtered.map((j) => [
+    j.id,
+    dueIn(j.dueAt, now),
+    formatLocalTimestamp(new Date(j.dueAt)),
+    formatMessagePreview(j.tasks),
+    String(j.tasks.length),
+    j.status,
+  ]);
 
   const widths = header.map((h, i) =>
-    Math.max(h.length, ...rows.map((r) => r[i].length)),
+    Math.max(stringWidth(h), ...rows.map((r) => stringWidth(r[i]))),
   );
-  const pad = (s: string, w: number) =>
-    s + " ".repeat(Math.max(0, w - s.length));
   const fmt = (cells: string[]) =>
     cells
-      .map((c, i) => pad(c, widths[i]))
+      .map((c, i) => padWidth(c, widths[i]))
       .join("  ")
       .trimEnd();
 

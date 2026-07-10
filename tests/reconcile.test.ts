@@ -144,7 +144,7 @@ describe("reconcileOrphans", () => {
     );
 
     const out = await runList({ verbose: false, json: false, all: false });
-    expect(out).toBe("No pending jobs.");
+    expect(out).toBe("[Info] No pending jobs.");
     expect((await getJob("ct_lorphan"))?.status).toBe("dispatched");
   });
 });

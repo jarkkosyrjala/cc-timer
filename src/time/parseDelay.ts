@@ -1,4 +1,5 @@
 import { CcTimerError } from "../errors.js";
+import { Label } from "../labels.js";
 
 export interface ParsedDelay {
   ms: number;
@@ -33,13 +34,13 @@ const TOKEN_RE = /(\d+(?:\.\d+)?)\s*([a-zA-Z]+)/g;
 export function parseDelay(raw: string): ParsedDelay {
   if (raw == null) {
     throw new CcTimerError(
-      '[Error] Invalid delay "". Try values like "45m", "2h", or "2h55m".',
+      `${Label.Error} Invalid delay "". Try values like "45m", "2h", or "2h55m".`,
     );
   }
   const input = String(raw).trim();
   if (!input) {
     throw new CcTimerError(
-      '[Error] Invalid delay "". Try values like "45m", "2h", or "2h55m".',
+      `${Label.Error} Invalid delay "". Try values like "45m", "2h", or "2h55m".`,
     );
   }
 
@@ -52,7 +53,7 @@ export function parseDelay(raw: string): ParsedDelay {
     const gap = input.slice(lastIndex, m.index);
     if (gap.trim() !== "") {
       throw new CcTimerError(
-        `[Error] Invalid delay "${raw}". Try values like "45m", "2h", or "2h55m".`,
+        `${Label.Error} Invalid delay "${raw}". Try values like "45m", "2h", or "2h55m".`,
       );
     }
     tokens.push({ value: Number(m[1]), unit: m[2].toLowerCase() });
@@ -61,12 +62,12 @@ export function parseDelay(raw: string): ParsedDelay {
   // Trailing content must be empty/whitespace.
   if (input.slice(lastIndex).trim() !== "") {
     throw new CcTimerError(
-      `[Error] Invalid delay "${raw}". Try values like "45m", "2h", or "2h55m".`,
+      `${Label.Error} Invalid delay "${raw}". Try values like "45m", "2h", or "2h55m".`,
     );
   }
   if (tokens.length === 0) {
     throw new CcTimerError(
-      `[Error] Invalid delay "${raw}". Try values like "45m", "2h", or "2h55m".`,
+      `${Label.Error} Invalid delay "${raw}". Try values like "45m", "2h", or "2h55m".`,
     );
   }
 
@@ -76,14 +77,14 @@ export function parseDelay(raw: string): ParsedDelay {
     const factor = UNIT_TO_MS[tok.unit];
     if (factor === undefined) {
       throw new CcTimerError(
-        `[Error] Invalid delay "${raw}". Unknown unit "${tok.unit}". Try values like "45m", "2h", or "2h55m".`,
+        `${Label.Error} Invalid delay "${raw}". Unknown unit "${tok.unit}". Try values like "45m", "2h", or "2h55m".`,
       );
     }
     // Canonicalize each unit family to detect duplicates like "1h 2h".
     const family = String(factor);
     if (seen.has(family)) {
       throw new CcTimerError(
-        `[Error] Invalid delay "${raw}". Duplicate unit "${tok.unit}".`,
+        `${Label.Error} Invalid delay "${raw}". Duplicate unit "${tok.unit}".`,
       );
     }
     seen.add(family);
@@ -92,7 +93,7 @@ export function parseDelay(raw: string): ParsedDelay {
 
   if (!Number.isFinite(totalMs) || totalMs <= 0) {
     throw new CcTimerError(
-      `[Error] Invalid delay "${raw}". Delay must be greater than zero.`,
+      `${Label.Error} Invalid delay "${raw}". Delay must be greater than zero.`,
     );
   }
 

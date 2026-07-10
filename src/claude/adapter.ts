@@ -3,6 +3,7 @@
  * without affecting the rest of the codebase.
  */
 import { CcTimerError } from "../errors.js";
+import { Label } from "../labels.js";
 
 export interface ClaudeCommand {
   args: string[];
@@ -26,7 +27,7 @@ export function validateClaudeArgs(args: readonly string[]): void {
     const reason = RESERVED_FLAGS[head];
     if (reason) {
       throw new CcTimerError(
-        `[Error] Cannot forward ${head} to claude — ${reason} Remove it from the args after \`--\`.`,
+        `${Label.Error} Cannot forward ${head} to claude — ${reason} Remove it from the args after \`--\`.`,
       );
     }
   }

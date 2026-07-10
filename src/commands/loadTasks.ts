@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import { CcTimerError } from "../errors.js";
+import { Label } from "../labels.js";
 
 export interface TaskSources {
   positional: string[];
@@ -28,7 +29,7 @@ export async function collectTasks(sources: TaskSources): Promise<string[]> {
       const code = (err as NodeJS.ErrnoException)?.code;
       if (code === "ENOENT") {
         throw new CcTimerError(
-          `[Error] Task file not found: ${sources.filePath}`,
+          `${Label.Error} Task file not found: ${sources.filePath}`,
         );
       }
       throw err;

@@ -35,10 +35,55 @@ describe("runSchedule", () => {
     });
     expect(res.dryRun).toBe(true);
     expect(res.output).toMatch(
-      /\[Dry run\] Would schedule 1 task to run in 45 minutes/,
+      /\[Dry-run\] Would schedule 1 task to run in 45 minutes/,
     );
+    expect(res.output).toContain("Commands:");
     expect(res.output).toMatch(/claude --bg "task one"/);
     expect(await listJobs()).toEqual([]);
+  });
+
+  it("dry-run JSON includes the command preview", async () => {
+    const res = await runSchedule({
+      delay: "45m",
+      positional: ["task one"],
+      taskFlags: [],
+      dryRun: true,
+      claudeBin: "claude",
+      cwd: tmpDir,
+      json: true,
+    });
+    const parsed = JSON.parse(res.output);
+    expect(parsed.commands).toEqual(['claude --bg "task one"']);
+  });
+
+  it("says 'to run now' for an imminent --at instead of '0 seconds'", async () => {
+    // 400ms in the future rounds to a 0-second delay.
+    const now = new Date(2026, 4, 18, 17, 30, 0, 600);
+    const res = await runSchedule({
+      at: "2026-05-18 17:30:01",
+      positional: ["task"],
+      taskFlags: [],
+      dryRun: true,
+      claudeBin: "claude",
+      cwd: tmpDir,
+      json: false,
+      now,
+    });
+    expect(res.output).toContain("to run now.");
+    expect(res.output).not.toContain("0 seconds");
+  });
+
+  it("groups large second-counts with separators", async () => {
+    const res = await runSchedule({
+      delay: "1d",
+      positional: ["task"],
+      taskFlags: [],
+      dryRun: true,
+      claudeBin: "claude",
+      cwd: tmpDir,
+      json: false,
+    });
+    expect(res.output).toContain("(86,400 seconds)");
   });
 
   it('creates a pending job for "2h" with three tasks', async () => {

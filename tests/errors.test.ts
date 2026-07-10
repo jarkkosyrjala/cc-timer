@@ -37,10 +37,10 @@ describe("error formatting", () => {
     );
   });
 
-  it("formats worker errors with a prelude and worker tag", () => {
+  it("formats worker errors with a prelude, [Error] label, and worker tag", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     expect(formatWorkerError("missing token")).toBe(
-      `${ERROR_PRELUDE_LINES[0]}\nworker: missing token`,
+      `${ERROR_PRELUDE_LINES[0]}\n[Error] worker: missing token`,
     );
   });
 });

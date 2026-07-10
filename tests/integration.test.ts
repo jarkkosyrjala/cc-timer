@@ -95,6 +95,42 @@ describe("integration", () => {
     );
   });
 
+  it("suggests a subcommand for a near-miss like `lst`", () => {
+    const cliPath = path.resolve(__dirname, "..", "dist", "cli.js");
+    const res = spawnSync("node", [cliPath, "lst"], {
+      cwd: path.resolve(__dirname, ".."),
+      env: process.env,
+      encoding: "utf8",
+    });
+
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain(
+      '[Error] Unknown command "lst". Did you mean "list"?',
+    );
+    expect(ERROR_PRELUDE_LINES.some((line) => res.stderr.includes(line))).toBe(
+      true,
+    );
+  });
+
+  it("routes commander parse errors through the unified error format", () => {
+    const cliPath = path.resolve(__dirname, "..", "dist", "cli.js");
+    const res = spawnSync("node", [cliPath, "list", "--bogus"], {
+      cwd: path.resolve(__dirname, ".."),
+      env: process.env,
+      encoding: "utf8",
+    });
+
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("[Error]");
+    expect(res.stderr).toMatch(/unknown option/i);
+    // No lowercase `error:` prefix and no usage dump.
+    expect(res.stderr).not.toMatch(/^error:/m);
+    expect(res.stderr).not.toContain("Usage:");
+    expect(ERROR_PRELUDE_LINES.some((line) => res.stderr.includes(line))).toBe(
+      true,
+    );
+  });
+
   it("treats bare positionals as tasks when --at is used", () => {
     const cliPath = path.resolve(__dirname, "..", "dist", "cli.js");
     const res = spawnSync(
