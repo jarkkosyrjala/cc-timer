@@ -11,7 +11,10 @@ export interface CancelOptions {
 export interface CancelResult {
   output: string;
   status:
-    "canceled" | "already-dispatched" | "already-canceled" | "already-failed";
+    | "canceled"
+    | "already-dispatched"
+    | "already-canceled"
+    | "already-failed";
 }
 
 export interface CancelAllOptions {
