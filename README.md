@@ -257,9 +257,9 @@ cc-timer move --all --at "2026-05-20 03:00"
 
 `move` takes the same two time forms as scheduling—a relative delay or `--at`—and both are measured from **now**, not from the job's old dispatch time. So `--at 09:00` rolls to tomorrow if 09:00 has already passed today, exactly as it does when scheduling.
 
-Only pending jobs move. Dispatched, canceled, and failed jobs report an informational no-op; `--all` skips them and reports how many jobs it actually moved. If one job fails to move, the rest still move and the failure is listed separately.
+Only pending jobs move. Dispatched, canceled, and failed jobs report an informational no-op, as does a job whose worker is dispatching it at that very moment; `--all` skips them all and reports how many jobs it actually moved. If one job fails to move, the rest still move and the failure is listed separately.
 
-Under the hood a move retires the job's old worker and starts a fresh one. Because a detached worker reads its dispatch time only once at startup, the move rotates the job's scheduler token; a worker that outlives its termination re-validates that token before dispatching and exits instead, so a moved job cannot fire twice.
+Under the hood a move retires the job's old worker and starts a fresh one. Because a detached worker reads its dispatch time only once at startup, the move rotates the job's scheduler token; a worker that outlives its termination fails that check and exits without dispatching. A worker claims its job under the state-file lock the instant before it launches agents, and `move` refuses a claimed job—so a moved job never fires twice, and a move never reports success for work that has already started.
 
 ## Options reference
 

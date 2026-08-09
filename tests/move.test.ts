@@ -194,6 +194,33 @@ describe("runMove", () => {
       action: "noop",
     });
   });
+
+  it("refuses to move a job its worker has claimed for dispatch", async () => {
+    // `dispatchingAt` means agents are being launched right now: the record is
+    // still "pending", but reporting a successful move would be a lie.
+    await createJob(fixture({ dispatchingAt: new Date().toISOString() }));
+    const before = await getJob("ct_x");
+
+    const res = await runMove({ id: "ct_x", delay: "1h", json: false });
+    expect(res.status).toBe("dispatching");
+    expect(res.output).toMatch(/is dispatching right now; nothing to move/);
+    expect(await getJob("ct_x")).toEqual(before);
+  });
+
+  it("leaves the job untouched when the replacement worker cannot start", async () => {
+    // A log path whose parent is a regular file: `startWorker` cannot open it.
+    const blocker = path.join(tmpDir, "blocker");
+    await fs.writeFile(blocker, "not a directory");
+    await createJob(fixture({ logFile: path.join(blocker, "ct_x.log") }));
+    const before = await getJob("ct_x");
+
+    await expect(
+      runMove({ id: "ct_x", delay: "1h", json: false }),
+    ).rejects.toThrow();
+
+    // Still scheduled at its original time, with its original worker.
+    expect(await getJob("ct_x")).toEqual(before);
+  });
 });
 
 describe("runMoveAll", () => {
@@ -227,6 +254,20 @@ describe("runMoveAll", () => {
     expect(await getJob("ct_dispatched")).toEqual(before);
   });
 
+  it("skips a job that is mid-dispatch", async () => {
+    await createJob(fixture({ id: "ct_pending" }));
+    await createJob(
+      fixture({ id: "ct_busy", dispatchingAt: new Date().toISOString() }),
+    );
+
+    const before = await getJob("ct_busy");
+    const res = await runMoveAll({ delay: "1h", json: false });
+
+    expect(res.movedIds).toEqual(["ct_pending"]);
+    expect(res.failures).toEqual([]);
+    expect(await getJob("ct_busy")).toEqual(before);
+  });
+
   it("uses singular wording for one job", async () => {
     await createJob(fixture({ id: "ct_1" }));
     const res = await runMoveAll({ delay: "1h", json: false });
@@ -248,8 +289,8 @@ describe("runMoveAll", () => {
   });
 
   it("keeps moving the rest when one job fails", async () => {
-    // `startWorker` mkdirs the log directory; pointing one job's log dir at an
-    // existing *file* makes its respawn fail without affecting the other job.
+    // Pointing one job's log dir at an existing *file* makes its respawn fail
+    // without affecting the other job.
     const blocker = path.join(tmpDir, "blocker");
     await fs.writeFile(blocker, "not a directory");
 
@@ -257,6 +298,7 @@ describe("runMoveAll", () => {
     await createJob(
       fixture({ id: "ct_bad", logFile: path.join(blocker, "ct_bad.log") }),
     );
+    const badBefore = await getJob("ct_bad");
 
     const res = await runMoveAll({ delay: "1h", json: false });
     expect(res.movedIds).toEqual(["ct_ok"]);
@@ -266,6 +308,8 @@ describe("runMoveAll", () => {
     expect(res.output).toMatch(/1 job could not be moved:/);
     expect(res.output).toMatch(/- ct_bad: /);
     expect((await getJob("ct_ok"))?.delaySeconds).toBe(3600);
+    // The failed job keeps its original schedule and worker.
+    expect(await getJob("ct_bad")).toEqual(badBefore);
   });
 
   it("emits a JSON summary", async () => {

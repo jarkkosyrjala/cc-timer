@@ -62,14 +62,20 @@ async function main(): Promise<void> {
     return !cur || cur.status !== "pending" || cur.schedulerToken !== token;
   });
 
-  const current = await getJob(jobId);
-  if (!current || current.status !== "pending") {
-    process.exit(0);
-  }
-  // Re-validate immediately before dispatch: a `move` that raced our wake-up
-  // (or whose SIGTERM never landed) rotated the token, and its own worker owns
-  // the dispatch now. Exiting here is what prevents a double dispatch.
-  if (current.schedulerToken !== token) {
+  // Claim the job under the store lock: re-validate status *and* token, and
+  // stamp `dispatchingAt` in the same atomic update. A bare check followed by a
+  // dispatch would leave a window in which `move` rotates the token and reports
+  // success while this worker is already launching agents at the old time —
+  // `move` refuses to touch a claimed job instead. A worker retired by a move
+  // (or whose SIGTERM never landed) fails the claim and exits without
+  // dispatching, which is what prevents a double dispatch.
+  let claimed = false;
+  const current = await updateJob(jobId, (j) => {
+    if (j.status !== "pending" || j.schedulerToken !== token) return j;
+    claimed = true;
+    return { ...j, dispatchingAt: new Date().toISOString() };
+  }).catch(() => null);
+  if (!current || !claimed) {
     process.exit(0);
   }
 
