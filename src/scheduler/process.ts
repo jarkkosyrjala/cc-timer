@@ -28,6 +28,18 @@ export interface StartWorkerResult {
   pid: number;
 }
 
+/**
+ * Create the log directory and prove the log file is appendable. `startWorker`
+ * does this implicitly; calling it up front lets a caller that is about to
+ * mutate job state fail before the mutation instead of stranding a job whose
+ * worker could never start.
+ */
+export async function ensureLogFile(logFile: string): Promise<void> {
+  await fs.mkdir(path.dirname(logFile), { recursive: true });
+  const handle = await fs.open(logFile, "a");
+  await handle.close();
+}
+
 export async function startWorker(
   opts: StartWorkerOptions,
 ): Promise<StartWorkerResult> {

@@ -44,6 +44,17 @@ export function formatDurationLong(seconds: number): string {
 }
 
 /**
+ * "to run in 2 hours (7,200 seconds)", or "to run now" when the delay rounds to
+ * zero so we never emit the redundant "in 0 seconds (0 seconds)". Shared by the
+ * `schedule` and `move` success lines.
+ */
+export function formatRunIn(delaySeconds: number): string {
+  if (delaySeconds <= 0) return "to run now";
+  const dur = formatDurationLong(delaySeconds);
+  return `to run in ${dur} (${delaySeconds.toLocaleString("en-US")} seconds)`;
+}
+
+/**
  * Local timestamp formatted as "YYYY-MM-DD HH:mm:ss".
  */
 export function formatLocalTimestamp(date: Date): string {

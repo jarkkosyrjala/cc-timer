@@ -12,7 +12,7 @@ cc-timer "2h10m" "Explore if this is this the real life? "
 - Schedule one or more `claude --bg <task>` invocations after a delay.
 - Target either relative delays (`45m`, `2h55m`, `1d2h30m`) or exact local times (`17:30`, `2026-05-19 09:00`).
 - Let the timer run in a detached worker process so you can close the terminal.
-- Keep pending jobs in a JSON state file so they can be listed or canceled later.
+- Keep pending jobs in a JSON state file so they can be listed, moved, or canceled later.
 - Work the same way on macOS, Linux, and Windows without shell-specific tricks.
 
 ## Glossary
@@ -20,7 +20,7 @@ cc-timer "2h10m" "Explore if this is this the real life? "
 `cc-timer` uses three related terms consistently:
 
 - **Task** — one unit of work you provide (a positional argument, a `--task`, or a line from `--file`). Each task becomes a single `claude --bg <task>` invocation.
-- **Job** — the scheduled record that groups one or more tasks under a single dispatch time. Jobs are what you `list` and `cancel`; each has an id like `ct_9f2aXY`.
+- **Job** — the scheduled record that groups one or more tasks under a single dispatch time. Jobs are what you `list`, `move`, and `cancel`; each has an id like `ct_9f2aXY`.
 - **Agent** — the Claude Code background agent a task turns into once the job is dispatched. After dispatch, agents appear in `claude agents` and are managed there, not by `cc-timer`.
 
 ## Install
@@ -230,6 +230,37 @@ Pass either an id or `--all`, not both. Already-dispatched, canceled, and failed
 
 Cancellation marks the job state before terminating the worker, so a wake-up that races with the cancel still sees the canceled state and skips dispatch. Already-dispatched jobs only report that they have already started—`cc-timer` does not manage Claude agents after launch.
 
+## Moving pending jobs
+
+`move` reschedules a pending job without losing its id, tasks, or forwarded `claude` args—use it instead of canceling and re-scheduling when only the time changed.
+
+```bash
+cc-timer move ct_9f2aXY 90m          # push one job to 90 minutes from now
+cc-timer move ct_9f2aXY --at 17:30   # or to an exact local time
+```
+
+```text
+[Success] Moved job ct_9f2aXY to run in 1 hour 30 minutes (5,400 seconds).
+Dispatch time: 2026-05-18 17:12:00 local time
+```
+
+Slide every pending job to a new time with `--all`:
+
+```bash
+cc-timer move --all 1h
+cc-timer move --all --at "2026-05-20 03:00"
+```
+
+```text
+[Success] Moved 2 pending jobs. New dispatch time: 2026-05-18 17:12:00 local time
+```
+
+`move` takes the same two time forms as scheduling—a relative delay or `--at`—and both are measured from **now**, not from the job's old dispatch time. So `--at 09:00` rolls to tomorrow if 09:00 has already passed today, exactly as it does when scheduling.
+
+Only pending jobs move. Dispatched, canceled, and failed jobs report an informational no-op, as does a job whose worker is dispatching it at that very moment; `--all` skips them all and reports how many jobs it actually moved. If one job fails to move, the rest still move and the failure is listed separately.
+
+Under the hood a move retires the job's old worker and starts a fresh one. Because a detached worker reads its dispatch time only once at startup, the move rotates the job's scheduler token; a worker that outlives its termination fails that check and exits without dispatching. A worker claims its job under the state-file lock the instant before it launches agents, and `move` refuses a claimed job—so a moved job never fires twice, and a move never reports success for work that has already started.
+
 ## Options reference
 
 `cc-timer [delay] [tasks...]` — schedule new agents.
@@ -258,6 +289,18 @@ Other commands:
 - `cc-timer list [--verbose] [--all] [--json]`
 - `cc-timer cancel <id> [--json]`
 - `cc-timer cancel --all [--json]`
+- `cc-timer move <id> <delay> [--json]`
+- `cc-timer move <id> --at <time> [--json]`
+- `cc-timer move --all <delay> [--json]`
+- `cc-timer move --all --at <time> [--json]`
+
+`cc-timer move [id] [delay]` — reschedule pending jobs.
+
+| Option        | Description                                                |
+| ------------- | ---------------------------------------------------------- |
+| `--all`       | Move every pending job. Mutually exclusive with an id.     |
+| `--at <time>` | Move to an exact local time instead of a positional delay. |
+| `--json`      | Machine-readable JSON output.                              |
 
 ## State and logs
 

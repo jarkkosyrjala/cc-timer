@@ -21,6 +21,12 @@ export const JobRecordSchema = z.object({
   schedulerPid: z.number().int().optional(),
   schedulerToken: z.string(),
   logFile: z.string(),
+  /**
+   * Set by the worker under the store lock the instant before it launches
+   * agents. Its presence means the job is being dispatched right now and can no
+   * longer be rescheduled, even though the status is still "pending".
+   */
+  dispatchingAt: z.string().optional(),
   dispatchedAt: z.string().optional(),
   completedAt: z.string().optional(),
   error: z.string().optional(),
