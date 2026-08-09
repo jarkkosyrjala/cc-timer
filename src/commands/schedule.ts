@@ -9,12 +9,8 @@ import { startWorker } from "../scheduler/process.js";
 import { createJob } from "../state/jobStore.js";
 import { getJobLogPath } from "../state/paths.js";
 import { JobRecord } from "../state/schema.js";
-import {
-  formatDurationLong,
-  formatLocalTimestamp,
-} from "../time/formatDuration.js";
-import { parseAt } from "../time/parseAt.js";
-import { parseDelay } from "../time/parseDelay.js";
+import { formatLocalTimestamp, formatRunIn } from "../time/formatDuration.js";
+import { resolveDueTime } from "../time/resolveDueTime.js";
 import { collectTasks } from "./loadTasks.js";
 import { Label } from "../labels.js";
 
@@ -46,35 +42,12 @@ async function buildPlan(opts: ScheduleOptions): Promise<Plan> {
   if (opts.claudeArgs && opts.claudeArgs.length > 0) {
     validateClaudeArgs(opts.claudeArgs);
   }
-  if (opts.delay && opts.at) {
-    throw new CcTimerError(
-      `${Label.Error} Use either a positional delay or --at, not both.`,
-    );
-  }
-  if (!opts.delay && !opts.at) {
-    throw new CcTimerError(
-      `${Label.Error} Missing delay. Provide a delay like "45m" or use --at "17:30".`,
-    );
-  }
-
-  const now = opts.now ?? new Date();
-  let dueAt: Date;
-  let delaySeconds: number;
-  let delaySource: "delay" | "at";
-  let delayInput: string;
-  if (opts.delay) {
-    const parsed = parseDelay(opts.delay);
-    dueAt = new Date(now.getTime() + parsed.ms);
-    delaySeconds = parsed.seconds;
-    delaySource = "delay";
-    delayInput = parsed.input;
-  } else {
-    const parsed = parseAt(opts.at!, now);
-    dueAt = parsed.dueAt;
-    delaySeconds = Math.round((dueAt.getTime() - now.getTime()) / 1000);
-    delaySource = "at";
-    delayInput = parsed.input;
-  }
+  const {
+    dueAt,
+    delaySeconds,
+    source: delaySource,
+    input: delayInput,
+  } = resolveDueTime({ delay: opts.delay, at: opts.at, now: opts.now });
 
   const tasks = await collectTasks({
     positional: opts.positional,
@@ -101,16 +74,6 @@ interface ScheduleResult {
   output: string;
   job?: JobRecord;
   dryRun: boolean;
-}
-
-/**
- * "to run in 2 hours (7,200 seconds)", or "to run now" when the delay rounds to
- * zero so we never emit the redundant "in 0 seconds (0 seconds)".
- */
-function formatRunIn(delaySeconds: number): string {
-  if (delaySeconds <= 0) return "to run now";
-  const dur = formatDurationLong(delaySeconds);
-  return `to run in ${dur} (${delaySeconds.toLocaleString("en-US")} seconds)`;
 }
 
 function buildSuccessOutput(plan: Plan): string {

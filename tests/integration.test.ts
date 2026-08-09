@@ -6,8 +6,9 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCancel } from "../src/commands/cancel.js";
 import { ERROR_PRELUDE_LINES } from "../src/errors.js";
+import { runMove } from "../src/commands/move.js";
 import { runSchedule } from "../src/commands/schedule.js";
-import { getJob, listJobs } from "../src/state/jobStore.js";
+import { getJob, listJobs, updateJob } from "../src/state/jobStore.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -157,6 +158,52 @@ describe("integration", () => {
     expect(parsed.delaySeconds).toBeGreaterThan(0);
   });
 
+  it("gives subcommands their own --json instead of the program's", () => {
+    // The program and its subcommands share option names; commander credits a
+    // shared flag to the program unless positional option parsing is on.
+    const cliPath = path.resolve(__dirname, "..", "dist", "cli.js");
+    const res = spawnSync("node", [cliPath, "list", "--json"], {
+      cwd: path.resolve(__dirname, ".."),
+      env: process.env,
+      encoding: "utf8",
+    });
+
+    expect(res.status).toBe(0);
+    expect(JSON.parse(res.stdout)).toEqual([]);
+  });
+
+  it("routes `move --all --at` to the move subcommand's own --at", () => {
+    const cliPath = path.resolve(__dirname, "..", "dist", "cli.js");
+    const res = spawnSync(
+      "node",
+      [cliPath, "move", "--all", "--at", "17:30", "--json"],
+      {
+        cwd: path.resolve(__dirname, ".."),
+        env: process.env,
+        encoding: "utf8",
+      },
+    );
+
+    // No pending jobs here — the point is that --at was seen, so this is a
+    // clean no-op rather than "Missing delay".
+    expect(res.status).toBe(0);
+    expect(JSON.parse(res.stdout)).toMatchObject({ moved: 0, action: "noop" });
+  });
+
+  it("rejects `move --all <id> <delay>`", () => {
+    const cliPath = path.resolve(__dirname, "..", "dist", "cli.js");
+    const res = spawnSync("node", [cliPath, "move", "--all", "ct_x", "1h"], {
+      cwd: path.resolve(__dirname, ".."),
+      env: process.env,
+      encoding: "utf8",
+    });
+
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain(
+      "[Error] Pass either an id or --all, not both.",
+    );
+  });
+
   it("dispatches tasks after a short delay (sequential, in order)", async () => {
     const res = await runSchedule({
       delay: "2s",
@@ -255,6 +302,87 @@ describe("integration", () => {
       expect(content.trim()).toBe("");
     }
   }, 15_000);
+
+  it("moved job dispatches at the new time, not the old one", async () => {
+    const res = await runSchedule({
+      delay: "2s",
+      positional: ["moved-task"],
+      taskFlags: [],
+      dryRun: false,
+      claudeBin: fakeClaude,
+      cwd: tmpDir,
+      json: true,
+    });
+    const id = JSON.parse(res.output).id as string;
+
+    // Let the original worker stamp its PID before moving it.
+    await waitUntil(async () => {
+      const job = await getJob(id);
+      return Boolean(job && job.schedulerPid);
+    }, 5_000);
+
+    const moved = await runMove({ id, delay: "6s", json: false });
+    expect(moved.status).toBe("moved");
+
+    // Well past the original dispatch time: nothing should have run yet.
+    await new Promise((r) => setTimeout(r, 4_000));
+    const midway = await getJob(id);
+    expect(midway?.status).toBe("pending");
+    const ranEarly = await fs
+      .readFile(recordFile, "utf8")
+      .catch(() => "")
+      .then((c) => c.trim());
+    expect(ranEarly).toBe("");
+
+    // …and it still dispatches, once, at the new time.
+    const done = await waitUntil(async () => {
+      const job = await getJob(id);
+      return Boolean(
+        job && (job.status === "dispatched" || job.status === "failed"),
+      );
+    }, 15_000);
+    expect(done).toBe(true);
+    expect((await getJob(id))?.status).toBe("dispatched");
+
+    const recorded = (await fs.readFile(recordFile, "utf8")).trim().split("\n");
+    expect(recorded).toHaveLength(1);
+    expect(JSON.parse(recorded[0])).toEqual(["--bg", "moved-task"]);
+  }, 30_000);
+
+  it("a stale worker that survives a move does not dispatch", async () => {
+    const res = await runSchedule({
+      delay: "3s",
+      positional: ["should-not-run"],
+      taskFlags: [],
+      dryRun: false,
+      claudeBin: fakeClaude,
+      cwd: tmpDir,
+      json: true,
+    });
+    const id = JSON.parse(res.output).id as string;
+
+    await waitUntil(async () => {
+      const job = await getJob(id);
+      return Boolean(job && job.schedulerPid);
+    }, 5_000);
+
+    // Reproduce a move whose SIGTERM never landed: rotate the token and push
+    // dueAt out, but leave the original worker running and the job pending.
+    await updateJob(id, (j) => ({
+      ...j,
+      schedulerToken: "rotated-by-move",
+      dueAt: new Date(Date.now() + 60_000).toISOString(),
+      delaySeconds: 60,
+    }));
+
+    // Wait past the original dispatch time. The surviving worker wakes up,
+    // re-validates its token, and must exit without dispatching.
+    await new Promise((r) => setTimeout(r, 5_000));
+
+    expect((await getJob(id))?.status).toBe("pending");
+    const content = await fs.readFile(recordFile, "utf8").catch(() => "");
+    expect(content.trim()).toBe("");
+  }, 20_000);
 
   it("dry run creates no job and invokes no fake claude", async () => {
     await runSchedule({

@@ -3,6 +3,7 @@ import { Command, CommanderError, Option } from "commander";
 import { createRequire } from "node:module";
 import { runCancel, runCancelAll } from "./commands/cancel.js";
 import { runList } from "./commands/list.js";
+import { runMove, runMoveAll } from "./commands/move.js";
 import { runSchedule } from "./commands/schedule.js";
 import { CcTimerError, formatCliError } from "./errors.js";
 import { Label } from "./labels.js";
@@ -10,7 +11,7 @@ import { Label } from "./labels.js";
 const require = createRequire(import.meta.url);
 const packageJson = require("../package.json") as { version: string };
 
-const SUBCOMMANDS = ["list", "cancel"] as const;
+const SUBCOMMANDS = ["list", "cancel", "move"] as const;
 
 function die(err: unknown): never {
   process.stderr.write(`${formatCliError(err)}\n`);
@@ -81,6 +82,12 @@ function buildProgram(claudeArgs: string[]): Command {
   // parse errors flow through handleParseError too.
   program.exitOverride();
   program.configureOutput({ writeErr: () => {} });
+  // The default action shares option names with the subcommands (`--json`,
+  // `--at`). Without positional parsing commander credits those flags to the
+  // program wherever they appear, so `list --json` and `move --all --at 17:30`
+  // silently fall back to the program's defaults. Positional parsing binds an
+  // option to whichever command precedes it.
+  program.enablePositionalOptions();
   program
     .name("cc-timer")
     .description(
@@ -202,6 +209,60 @@ function buildProgram(claudeArgs: string[]): Command {
         die(err);
       }
     });
+
+  program
+    .command("move [id] [delay]")
+    .description(
+      "Reschedule a pending job, or all pending jobs with --all, to a new time.",
+    )
+    .option("--all", "Move every pending job.", false)
+    .option(
+      "--at <time>",
+      'Move to an exact local time, e.g. "17:30" or "2026-05-19 09:00".',
+    )
+    .option("--json", "Machine-readable JSON output.", false)
+    .action(
+      async (
+        first: string | undefined,
+        second: string | undefined,
+        options,
+      ) => {
+        try {
+          const all = Boolean(options.all);
+          const json = Boolean(options.json);
+          // With --all there is no id, so the single positional commander
+          // parked in `[id]` is really the delay: `move --all 1h`.
+          if (all) {
+            if (second) {
+              throw new CcTimerError(
+                `${Label.Error} Pass either an id or --all, not both.`,
+              );
+            }
+            const res = await runMoveAll({
+              delay: first,
+              at: options.at,
+              json,
+            });
+            process.stdout.write(res.output + "\n");
+            return;
+          }
+          if (!first) {
+            throw new CcTimerError(
+              `${Label.Error} Provide a job id or use --all to move every pending job.`,
+            );
+          }
+          const res = await runMove({
+            id: first,
+            delay: second,
+            at: options.at,
+            json,
+          });
+          process.stdout.write(res.output + "\n");
+        } catch (err) {
+          die(err);
+        }
+      },
+    );
 
   // Use Option marker for noisier `--task` defaults so commander treats it as an array.
   void Option;

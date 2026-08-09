@@ -10,13 +10,13 @@ const MAX_TIMEOUT_MS = 2_147_000_000; // just under setTimeout's signed-32-bit c
 
 function sleepChunked(
   totalMs: number,
-  isCanceled: () => Promise<boolean>,
+  shouldStop: () => Promise<boolean>,
 ): Promise<void> {
   return new Promise((resolve) => {
     let remaining = Math.max(0, totalMs);
     const tick = async () => {
       if (remaining <= 0) return resolve();
-      if (await isCanceled()) return resolve();
+      if (await shouldStop()) return resolve();
       const slice = Math.min(remaining, MAX_TIMEOUT_MS, 60_000);
       remaining -= slice;
       setTimeout(tick, slice);
@@ -48,17 +48,28 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
-  // Stamp the PID into the job so cancel can find us.
-  await updateJob(jobId, (j) => ({ ...j, schedulerPid: process.pid }));
+  // Stamp the PID into the job so cancel can find us. Guarded by the token so a
+  // worker that outlived a `move` cannot overwrite its successor's PID.
+  await updateJob(jobId, (j) =>
+    j.schedulerToken === token ? { ...j, schedulerPid: process.pid } : j,
+  );
 
+  // `dueAt` is read once here and never again — a `move` therefore rotates the
+  // token to retire this worker rather than expecting it to notice a new time.
   const dueMs = new Date(initial.dueAt).getTime() - Date.now();
   await sleepChunked(dueMs, async () => {
     const cur = await getJob(jobId);
-    return !cur || cur.status !== "pending";
+    return !cur || cur.status !== "pending" || cur.schedulerToken !== token;
   });
 
   const current = await getJob(jobId);
   if (!current || current.status !== "pending") {
+    process.exit(0);
+  }
+  // Re-validate immediately before dispatch: a `move` that raced our wake-up
+  // (or whose SIGTERM never landed) rotated the token, and its own worker owns
+  // the dispatch now. Exiting here is what prevents a double dispatch.
+  if (current.schedulerToken !== token) {
     process.exit(0);
   }
 
